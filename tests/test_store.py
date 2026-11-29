@@ -64,3 +64,24 @@ def test_add_persists_to_disk(store, tmp_path):
                      "news", "https://example.com/zebra")])
     reloaded = InMemoryKeywordStore(tmp_path / "chunks.json")
     assert ids(reloaded.search("zebra")) == ["new-1"]
+
+def test_bare_major_version_matches(store):
+    assert store.search("legacy build system", version="26") == store.search(
+        "legacy build system", version="26.0") != []
+
+
+def test_re_adding_a_document_replaces_its_chunks(tmp_path):
+    path = tmp_path / "missing" / "chunks.json"  # the folder is created on first add
+    store = InMemoryKeywordStore(path)
+
+    def make(cid, text, url="https://example.com/a"):
+        return Chunk(cid, text, "H", "26.0", "news", url)
+
+    other = make("other", "zebra elsewhere", "https://example.com/b")
+    store.add([other])
+    store.add([make("old", "zebra old")])
+    store.add([make("old", "zebra old")])
+    assert ids(InMemoryKeywordStore(path).search("zebra")) == ["other", "old"]
+
+    store.add([make("new", "zebra new"), make("new", "zebra new")])
+    assert sorted(ids(InMemoryKeywordStore(path).search("zebra"))) == ["new", "other"]

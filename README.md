@@ -71,6 +71,7 @@ xcode-diff-agent/
 ├── app/
 │   ├── main.py                 # FastAPI app; wires store, facts, LLM and agent in lifespan
 │   ├── config.py               # pydantic-settings; all env config lives here
+│   ├── versions.py             # version name normalisation
 │   ├── api/
 │   │   ├── routes.py           # GET /health, POST /ask
 │   │   └── schemas.py          # request/response models
@@ -93,7 +94,7 @@ xcode-diff-agent/
 ├── scripts/
 │   └── ingest.py               # CLI entry point for ingestion
 ├── data/
-│   └── xcode_versions.json     # seed facts (placeholders; verify against Apple)
+│   └── xcode_versions.json     # seed facts (release dates unverified)
 └── tests/
     └── test_agent_loop.py      # agent loop with a fake LLM
 ```
@@ -140,10 +141,9 @@ To change dependencies, use `uv add` / `uv remove` (with `--dev` for dev tools, 
 ## Known limitations
 
 - Retrieval is an in-memory keyword scorer persisted to `data/chunks.json`. It is a stand-in, not production search.
-- `data/xcode_versions.json` is hand-seeded with placeholder values. Ingestion should populate it from the system requirements page.
+- `data/xcode_versions.json` is maintained by hand. Its release dates are unverified. Ingestion should populate it from the system requirements page.
 - `diff_availability` only pulls release-note passages for the target version. Changes in intermediate versions (e.g. 16.4 → 26.0 spanning several releases) are not yet collected.
 - Tool calls within one agent step run sequentially.
-- Markdown chunking splits on headings but does not retain the full heading path.
 - The Gemini client is an untested sketch.
 
 ## Roadmap / TODO

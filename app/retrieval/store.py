@@ -8,6 +8,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
+from app.versions import normalise_version
+
 
 @dataclass
 class Chunk:
@@ -43,19 +45,25 @@ class InMemoryKeywordStore:
             self._chunks = [Chunk(**d) for d in json.loads(path.read_text())]
 
     def add(self, chunks: list[Chunk]) -> None:
-        self._chunks.extend(chunks)
+        """Replaces everything stored for the URLs in this batch, so re-ingesting a
+        document neither duplicates its chunks nor leaves outdated ones behind."""
+        urls = {c.url for c in chunks}
+        new = {c.id: c for c in chunks}  # also drops repeats within the batch
+        self._chunks = [c for c in self._chunks if c.url not in urls] + list(new.values())
         if self._path:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
             self._path.write_text(json.dumps([asdict(c) for c in self._chunks]))
 
     def search(self, query, *, version=None, source_type=None, k=6):
         q = _tokens(query)
+        version = normalise_version(version) if version else None
         n = len(self._chunks) or 1
         # Document frequency: dedup each chunk's own content, then count.
         # Note: this work is repeated on every search at present.
         df = Counter(t for c in self._chunks for t in set(_tokens(c.text + " " + c.heading)))
         scored = []
         for c in self._chunks:
-            if version and c.version != version:
+            if version and (c.version is None or normalise_version(c.version) != version):
                 continue
             if source_type and c.source_type != source_type:
                 continue

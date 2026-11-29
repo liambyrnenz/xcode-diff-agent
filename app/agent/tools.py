@@ -71,12 +71,6 @@ class ToolRegistry:
             {"type": "object", "properties": {"version": v}, "required": ["version"]},
             self._toolchain,
         )
-        self._add(
-            "get_adoption_share",
-            "Get adoption share data relevant to an Xcode version (e.g. OS version share for its SDK).",
-            {"type": "object", "properties": {"version": v}, "required": ["version"]},
-            self._adoption,
-        )
 
     async def _search_docs(self, a: dict) -> ToolOutput:
         hits = self._store.search(a["query"], version=a.get("version"), source_type=a.get("source_type"))
@@ -100,10 +94,6 @@ class ToolRegistry:
     async def _toolchain(self, a: dict) -> ToolOutput:
         f = self._facts.get(a["version"])
         return ToolOutput(f or {"error": "Unknown version"}, [f["source_url"]] if f else [])
-
-    async def _adoption(self, a: dict) -> ToolOutput:
-        # TODO: source from Apple's App Store OS-adoption stats / your own telemetry.
-        return ToolOutput({"error": "Not implemented", "version": a["version"]})
 
 
 def serialise(out: ToolOutput) -> str:

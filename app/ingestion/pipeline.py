@@ -9,37 +9,126 @@ from app.retrieval.store import Chunk, DocStore
 
 from .sources import Source
 
-_HEADING = re.compile(r"^(#{1,4})\s+(.*)$", re.M)
+_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+_FENCE = re.compile(r"^\s*(```|~~~)")
+_LEADING_COMMENT = re.compile(r"\A\s*<!--.*?-->", re.DOTALL)  # Apple's page metadata
+_LIST_ITEM = re.compile(r"^([-*+]|\d+\.)\s")  # top level only: nested items stay with theirs
+
+
+def _sections(md: str) -> list[tuple[str, str]]:
+    """(heading path, body) pairs. Lines inside code fences are never headings."""
+    sections: list[tuple[str, str]] = []
+    path: list[tuple[int, str]] = []
+    body: list[str] = []
+    fenced = False
+
+    def flush() -> None:
+        heading = " > ".join(title for _, title in path) or "Introduction"
+        sections.append((heading, "\n".join(body).strip("\n")))
+        body.clear()
+
+    for line in md.splitlines():
+        if _FENCE.match(line):
+            fenced = not fenced
+        m = None if fenced else _HEADING.match(line)
+        if m:
+            flush()
+            level = len(m.group(1))
+            path[:] = [h for h in path if h[0] < level] + [(level, m.group(2).strip())]
+        else:
+            body.append(line)
+    flush()
+    return sections
+
+
+def _blocks(body: str) -> list[str]:
+    """Split on blank lines, except inside code fences or before indented text,
+    which continues the list item above it."""
+    blocks: list[str] = []
+    lines: list[str] = []
+    fenced = False
+    for line in [*body.split("\n"), ""]:
+        if _FENCE.match(line):
+            fenced = not fenced
+        if line.strip() or fenced:
+            lines.append(line)
+        elif lines:
+            block = "\n".join(lines)
+            if blocks and block[0].isspace():
+                blocks[-1] += "\n\n" + block
+            else:
+                blocks.append(block)
+            lines = []
+    if lines:  # unclosed fence
+        blocks.append("\n".join(lines))
+    return blocks
+
+
+def _list_items(block: str) -> list[str]:
+    items: list[list[str]] = []
+    fenced = False
+    for line in block.split("\n"):
+        if not items or (not fenced and _LIST_ITEM.match(line)):
+            items.append([line])
+        else:
+            items[-1].append(line)
+        if _FENCE.match(line):
+            fenced = not fenced
+    return ["\n".join(i) for i in items]
+
+
+def _pack(parts: list[tuple[str, str]], max_chars: int) -> list[str]:
+    """Greedily join (separator, text) parts into strings of at most max_chars."""
+    out: list[str] = []
+    buf = ""
+    for sep, text in parts:
+        if buf and len(buf) + len(sep) + len(text) > max_chars:
+            out.append(buf)
+            buf = ""
+        buf = buf + sep + text if buf else text
+    if buf:
+        out.append(buf)
+    return out
+
+
+# Ways to break up oversized text, gentlest first: (splitter, separator to rejoin with).
+_SPLITTERS = [
+    (_blocks, "\n\n"),
+    (_list_items, "\n"),
+    (lambda t: t.split("\n"), "\n"),
+    (lambda t: re.split(r"(?<=[.!?])\s+", t), " "),
+    (lambda t: t.split(" "), " "),
+]
+
+
+def _split(text: str, max_chars: int, level: int = 0) -> list[str]:
+    if len(text) <= max_chars:
+        return [text]
+    if level == len(_SPLITTERS):  # a single enormous word
+        return [text[i:i + max_chars] for i in range(0, len(text), max_chars)]
+    splitter, sep = _SPLITTERS[level]
+    parts: list[tuple[str, str]] = []
+    for piece in splitter(text):
+        for i, sub in enumerate(_split(piece, max_chars, level + 1)):
+            parts.append((sep if i == 0 else "\n", sub))
+    return _pack(parts, max_chars)
 
 
 def chunk_markdown(md: str, src: Source, max_chars: int = 2000) -> list[Chunk]:
-    """Split on headings, then on paragraph boundaries if a section is too long.
-    TODO: carry the full heading path (H1 > H2 > H3) and keep bullet lists intact."""
-    sections, last, heading = [], 0, "Introduction"
-    for m in _HEADING.finditer(md):
-        sections.append((heading, md[last:m.start()]))
-        heading, last = m.group(2).strip(), m.end()
-    sections.append((heading, md[last:]))
-
+    """One or more chunks per section, labelled with the full heading path. Long sections
+    split between paragraphs, then list items, then (only if needed) within them."""
     chunks: list[Chunk] = []
-    for heading, body in sections:
-        body = body.strip()
-        if not body:
-            continue
-        buf = ""
-        for para in body.split("\n\n"):
-            if len(buf) + len(para) > max_chars and buf:
-                chunks.append(_mk(buf, heading, src))
-                buf = ""
-            buf += para + "\n\n"
-        if buf.strip():
-            chunks.append(_mk(buf, heading, src))
+    for heading, body in _sections(_LEADING_COMMENT.sub("", md)):
+        if body.strip():
+            chunks += [_mk(text, heading, src)
+                       for text in _split(body, max_chars) if text.strip()]
     return chunks
 
 
 def _mk(text: str, heading: str, src: Source) -> Chunk:
-    cid = hashlib.sha1(f"{src.url}|{heading}|{text[:80]}".encode()).hexdigest()[:16]
-    return Chunk(cid, text.strip(), heading, src.version, src.source_type, src.url)
+    text = text.strip("\n").rstrip()
+    cid = hashlib.sha1(f"{src.url}|{heading}|{text}".encode()).hexdigest()[:16]
+    return Chunk(cid, text, heading, src.version, src.source_type, src.url)
 
 
 async def ingest(sources: list[Source], store: DocStore) -> int:

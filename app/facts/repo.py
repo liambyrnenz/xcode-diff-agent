@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from app.versions import normalise_version
+
 
 class FactsRepo:
     """Structured, authoritative per-version facts (ideally extracted at ingestion
@@ -11,16 +13,17 @@ class FactsRepo:
     anything numeric or tabular."""
 
     def __init__(self, path: Path):
-        self._data: dict[str, dict[str, Any]] = json.loads(path.read_text()) if path.exists() else {}
+        data = json.loads(path.read_text()) if path.exists() else {}
+        self._data: dict[str, dict[str, Any]] = {normalise_version(v): f for v, f in data.items()}
 
     def versions(self) -> list[str]:
         return sorted(self._data)
 
     def get(self, version: str) -> dict[str, Any] | None:
-        return self._data.get(version)
+        return self._data.get(normalise_version(version))
 
     def diff(self, a: str, b: str) -> dict[str, Any]:
-        fa, fb = self._data.get(a), self._data.get(b)
+        fa, fb = self.get(a), self.get(b)
         if fa is None or fb is None:
             return {"error": f"Unknown version(s): {[v for v, f in ((a, fa), (b, fb)) if f is None]}"}
         changes: dict[str, Any] = {}

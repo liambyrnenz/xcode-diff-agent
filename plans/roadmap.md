@@ -18,29 +18,21 @@ Done in code and covered by `tests/test_anthropic_client.py`, which runs the rea
 
 ## Phase 1: First local run, then local document storage
 
-**Before the first ingestion:** add `data/chunks.json` to `.gitignore`, and don't run ingestion twice until duplicates are fixed.
-
-- [ ] **First end-to-end run.** Run ingestion, start the server, check `/health`, then ask a few questions. Start with the direct Anthropic API, which only needs a key in `.env` (calls are billed). The Vertex routes also need Google Cloud credentials.
-- [ ] **Make local storage safe to rerun.**
-  - Adding the same chunks again duplicates them (87 became 174 in testing), and one search can then return the same chunk twice.
-  - Add `data/chunks.json` to `.gitignore`.
-  - Have the store create its parent folder if missing, as the ingest script doesn't.
+- [ ] **First end-to-end run.** Run ingestion, start the server, check `/health`, then ask a few questions. Start with the direct Anthropic API, which only needs a key in `.env` (calls are billed). The Vertex routes also need Google Cloud credentials. Ingestion has been tested on its own (105 chunks from both sources, unchanged on a rerun), but not through `scripts/ingest.py`.
+- [x] **Make local storage safe to rerun.** Adding a document replaces what's stored for its URL, the store creates its folder if missing, and `data/chunks.json` is ignored by Git. A source removed from `sources.py` keeps its stored chunks.
 - [ ] **Incremental ingestion.** Skip unchanged documents using content hashes.
-- [ ] **Clean up chunking.** The configured Apple release-notes URL returns Markdown and produced 87 chunks.
-  - The first chunk contains hidden page metadata (an HTML comment).
-  - 7 chunks exceed the 2,000-character target (largest: 5,394), because long paragraphs aren't split.
-  - Keep the full heading path on chunks (42 are headed just "Resolved Issues") and preserve bullet lists.
-- [ ] **Handle version names.** Searching version `26` finds nothing because chunks are stored as `26.0`. The facts lookup also needs an exact match.
-- [ ] **Add a second release.** Only 26.0 is ingested, so comparisons have no 16.4 passages.
-- [ ] **Verify the seed facts** in `data/xcode_versions.json`, which are placeholders. The 26.0 release notes agree on minimum macOS 15.6 and Swift 6.2; other values haven't been checked.
-- [ ] **Hide `get_adoption_share` from the model.** It's deliberately not implemented, but is still offered as a tool that only returns an error.
+- [x] **Clean up chunking.** Page metadata is removed, chunks carry the full heading path, and long sections split between paragraphs and list items, staying within 2,000 characters.
+- [x] **Handle version names.** A bare major version matches its `.0` release (`26` and `26.0`) in search and facts.
+- [x] **Add a second release.** The 16.4 release notes are ingested (8 chunks; 97 for 26.0). `diff_availability` still only pulls passages for the target version (see intermediate versions in Phase 2).
+- [ ] **Verify the seed facts** in `data/xcode_versions.json`. On 2026-11-29, minimum macOS, Swift version, SDKs and the iOS and macOS deployment targets were checked against Apple's [system requirements page](https://developer.apple.com/xcode/system-requirements/), and four values were corrected. Still to do: verify both `release_date` values. Apple defines these deployment targets as the range supported for App Store Connect uploads.
+- [x] **Hide `get_adoption_share` from the model.** The tool is no longer registered.
 
 ## Phase 2: RAG and querying
 
 - [ ] **Build an evaluation set first.** Version-diff questions with expected answers and expected sources, so search can be scored separately from the model. Record how keyword search does before changing it.
 - [ ] **RAG configuration.** RAG suits searching the documents, but not necessarily comparing across them. Decide which queries go to search and which go to structured queries: structured data for comparisons, RAG for explanations. Consider limiting the project to queries suited to RAG first, then move on to databases that support comparison queries.
-  - In testing, searching "behavior change" returned only "New Features" and "Resolved Issues" chunks.
-  - The `diff_availability` result for 16.4 → 26.0 was about 16,000 characters with only the 26.0 notes loaded.
+  - In testing, searching "behavior change" in 26.0 returned only "New Features" and "Resolved Issues" chunks.
+  - The `diff_availability` result for 16.4 → 26.0 is about 15,000 characters.
 - [ ] **pgvector retrieval.** Replace `InMemoryKeywordStore` with a Postgres + pgvector implementation of `DocStore`, starting with a local database. Add storage and metadata filters (`version`, `source_type`) first, then an embedding step in ingestion and hybrid search (keyword + embeddings), checking each step against the evaluation set. Keep the `DocStore` interface unchanged so the agent and tools don't need to change. Needs an embedding model choice.
 - [ ] **Expand the data.**
   - Parse the system requirements page (HTML) into `xcode_versions.json`.
@@ -63,7 +55,7 @@ Check what of this exists first.
 
 ### Preparing to deploy
 
-- [ ] **CI** for tests and lint, after fixing the 7 existing Ruff findings.
+- [ ] **CI** for tests and lint, after fixing the 6 existing Ruff findings.
 - [ ] **Container build.**
 - [ ] **Choose a host and managed database,** and decide how to handle secrets and run ingestion. GCP would fit the existing Vertex support.
 - [ ] **Reconsider the direct Anthropic SDK route.** This client shouldn't really be responsible for handling LLM usage; that should be the cloud provider's job. The direct route could be removed.
