@@ -67,7 +67,9 @@ xcode-diff-agent/
 ├── .env.example                # copy to .env
 ├── README.md
 ├── evals/
-│   └── cases/                  # eval cases (one YAML file per case)
+│   ├── cases/                  # eval cases (one YAML file per case)
+│   ├── case.py                 # loads cases
+│   └── checks.py               # code checks, pin and evidence checks, run metadata
 ├── plans/
 │   ├── roadmap.md              # phased plan and TODOs
 │   └── evals.md                # plan for the evaluation set
@@ -93,7 +95,8 @@ xcode-diff-agent/
 │   │   └── repo.py             # structured per-version facts + diffing
 │   └── ingestion/
 │       ├── sources.py          # list of documents to ingest
-│       └── pipeline.py         # fetch → chunk → store
+│       ├── pipeline.py         # fetch → chunk → store
+│       └── manifest.py         # hash and fetch time of each ingested source
 ├── scripts/
 │   └── ingest.py               # CLI entry point for ingestion
 ├── data/

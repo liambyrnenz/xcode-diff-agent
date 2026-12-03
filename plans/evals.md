@@ -56,10 +56,12 @@ One YAML file per case in `evals/cases/`, with the fields described in the comme
 ## Checks
 
 ### Code checks (no model needed)
-- **Process:** `search_docs` was called, rather than answering from memory (for cases that expect it).
-- **Scope:** every document search stayed within the case's allowed versions and sources.
-- **Citations:** the answer text includes the URL of the document it relied on. `citations` lists everything tools returned, not only what the answer used, so check the text as well.
-- **Facts:** exact values such as minimum macOS and Swift version can be checked by code.
+Implemented in `evals/checks.py` (`run_code_checks`) and tested with hand-written good and bad runs.
+- **Process (graded):** each expected tool, such as `search_docs`, was called, rather than answering from memory.
+- **Scope (graded):** every `search_docs` call named an allowed version and source type. A call that leaves one out isn't limited to the allowed documents, so it counts as outside. This is strict, so a good answer could fail it; see open items.
+- **Citations (graded):** the answer text includes the URL of the document it relied on, with or without ".md". `citations` lists everything tools returned, not only what the answer used, so the text is checked instead.
+- **Recorded, not graded:** other tools that were called (such as `diff_availability`), and citations from documents outside the case's sources. These give the data to decide the open item below.
+- **Not implemented yet:** exact facts, such as minimum macOS and Swift version, for the "exact facts" case type.
 
 ### Judged by a model (billed)
 The judge sees the context and the question as well as the answer.
@@ -79,7 +81,13 @@ None are made yet. First run the first case on the tool as it is, with the conte
 
 ## Pinning the documents
 
-The evals depend on Apple's pages, which can be revised, so a change in score could mean the data moved. Record a content hash and fetch time for each source at ingestion, and store them with every eval result. This ties into the roadmap's incremental ingestion item, which needs the same hashes.
+The evals depend on Apple's pages, which can be revised, so a change in score could mean the data moved. Pinning is in place:
+- **Ingestion records a manifest** at `data/sources.json` (ignored by Git, like `chunks.json`): a SHA-256 of each fetched document's bytes, the fetch time, version, source type and chunk count. The roadmap's incremental ingestion item can use the same hashes.
+- **Each case pins its documents** with the hash it was written against. The check `check_pins` fails when the ingested document has changed, or when a case has no hash.
+- **Each case's quotes are verified** against the stored chunks by `verify_evidence`.
+- **Run metadata** (`build_run_metadata`) is stored with every eval result: git commit, provider, model, a hash of the system prompt, and the document hashes.
+- **Drift:** if Apple revises a page, re-ingesting makes the pin check fail. Then re-read the changes, update the quotes if needed, and re-pin. The two local-data tests skip when nothing has been ingested, such as in CI.
+- **Open:** a hash detects a change but can't restore the old text (see open items).
 
 ## Retrieval
 
@@ -88,10 +96,10 @@ Retrieval isn't scored in the answer-quality cases. A missed retrieval shows up 
 ## What can be set up before any billed operation
 
 **No billing:**
-- The case file format, and the first case's rubric.
-- Checks that every required point's evidence exists in the pinned documents.
-- Source hashes and run metadata.
-- The code checks above, unit-tested against hand-written good and bad example transcripts with a fake model, as the agent loop tests already do.
+- The case file format and the first case's rubric (done).
+- Checks that every required point's evidence exists in the pinned documents (done).
+- Source hashes and run metadata (done).
+- The code checks above, unit-tested against hand-written good and bad example runs (done).
 - A draft judge prompt, which can be reviewed before it is run.
 - The result format and pass-rate report.
 
@@ -106,15 +114,16 @@ Retrieval isn't scored in the answer-quality cases. A missed retrieval shows up 
 3. **Fit** is reported and doesn't affect pass or fail, matching the pass rule above.
 
 ## Open items
-1. **Extra `diff_availability` calls.** If a case doesn't expect the tool, is calling it anyway a failure by itself, or only a failure if the answer ends up outside the allowed sources? I'd suggest the second, since the facts it returns are harmless to the answer.
-2. **Required points for an overview.** For an underspecified question, how much of Apple's Overview must the answer include? All highlights, or a fixed share? Decide when writing that case's rubric, using the tie-break.
-3. **Pinning method.** *(Come back to this.)* Is a hash enough to detect changes, or should a copy of the two documents be kept? A hash can't restore an old version. Copying Apple's pages into the repository raises size and licensing questions.
-4. **Number of repeat runs.** *(Come back to this.)* Decide once the cost of a run is known.
+1. **Extra `diff_availability` calls.** If a case doesn't expect the tool, is calling it anyway a failure by itself, or only a failure if the answer ends up outside the allowed sources? I'd suggest the second, since the facts it returns are harmless to the answer. For now extra tools are only recorded.
+2. **Strict scope check.** A `search_docs` call with no version or source type filter fails the scope check, even if it only returned allowed documents. Loosen it to judge by the documents returned, if the first run shows good answers failing it.
+3. **Required points for an overview.** For an underspecified question, how much of Apple's Overview must the answer include? All highlights, or a fixed share? Decide when writing that case's rubric, using the tie-break.
+4. **Pinning method.** *(Come back to this.)* The hash detects changes, but keeping a copy of the documents would also let you restore the old version. Copying Apple's pages into the repository raises size and licensing questions.
+5. **Number of repeat runs.** *(Come back to this.)* Decide once the cost of a run is known.
 
 ## Order of work
 1. Review this plan.
 2. ~~Write the case file and the first case's rubric.~~ Done for the first case; awaiting your review.
-3. Add the code checks and pinning, with tests.
+3. ~~Add the code checks and pinning, with tests.~~ Done.
 4. Draft the judge prompt.
 5. Run the first case on the tool as it is, after setting up a key, and decide tool changes from the result.
 6. Add the other case types.

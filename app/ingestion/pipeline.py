@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 
@@ -7,6 +8,7 @@ import httpx
 
 from app.retrieval.store import Chunk, DocStore
 
+from .manifest import SourceManifest
 from .sources import Source
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
@@ -131,14 +133,19 @@ def _mk(text: str, heading: str, src: Source) -> Chunk:
     return Chunk(cid, text, heading, src.version, src.source_type, src.url)
 
 
-async def ingest(sources: list[Source], store: DocStore) -> int:
+async def ingest(sources: list[Source], store: DocStore, manifest: SourceManifest | None = None,
+                 client: httpx.AsyncClient | None = None) -> int:
     total = 0
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as http:
+    async with contextlib.AsyncExitStack() as stack:
+        http = client or await stack.enter_async_context(
+            httpx.AsyncClient(timeout=30, follow_redirects=True))
         for src in sources:
             r = await http.get(src.url)
             r.raise_for_status()
             # TODO: HTML sources need parsing (selectolax/bs4); md sources go straight through.
             chunks = chunk_markdown(r.text, src)
             store.add(chunks)
+            if manifest:
+                manifest.record(src, r.content, len(chunks))
             total += len(chunks)
     return total

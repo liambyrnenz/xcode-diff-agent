@@ -19,10 +19,16 @@ anthropic = ["anthropic[vertex]>=0.40"]   # [vertex] needed for AnthropicVertex
 gemini    = ["google-genai>=0.3"]
 
 [dependency-groups]
-dev = ["pytest", "pytest-asyncio", "ruff"]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "pyyaml>=6.0.4",
+    "ruff",
+]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+pythonpath = ["."]  # lets tests import the evals package

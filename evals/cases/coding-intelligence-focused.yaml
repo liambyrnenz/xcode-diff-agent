@@ -1,7 +1,7 @@
 # One eval case. See plans/evals.md for the approach.
 #
 # context / question   Given to the agent. The runner joins them for now ("Context: ...", "Question: ...").
-# documents            The pinned sources. `sha256` is filled in once ingestion records content hashes.
+# documents            The pinned sources. `sha256` is checked against data/sources.json, which ingestion writes.
 # required             Points a passing answer must convey, judged by meaning, never by wording.
 #                      Each has quoted evidence from the sources. Debatable points go in `allowed`.
 # allowed              Accurate details that may appear. No penalty for including or omitting them.
@@ -19,7 +19,9 @@ question: What are they, and what can they do?
 documents:
   - url: https://developer.apple.com/documentation/xcode-release-notes/xcode-26-release-notes.md
     version: "26.0"
-    sha256: null
+    # Pinned 2026-12-03. Identical to the copy first downloaded on 2026-11-29, when the quotes
+    # below were checked.
+    sha256: 325e7cd8087732e2c45ec38782cc1ce844fe86dfb899ec588fb1e3b84fa9cd9b
 
 required:
   - id: coding-assistant

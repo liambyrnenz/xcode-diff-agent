@@ -1,5 +1,12 @@
-from app.ingestion.pipeline import chunk_markdown
+import hashlib
+import json
+
+import httpx
+
+from app.ingestion.manifest import SourceManifest
+from app.ingestion.pipeline import chunk_markdown, ingest
 from app.ingestion.sources import Source
+from app.retrieval.store import InMemoryKeywordStore
 
 SRC = Source("https://example.com/notes.md", "xcode_release_notes", "26.0")
 
@@ -45,3 +52,31 @@ def test_ids_differ_when_only_later_text_differs():
     prefix = "same opening " * 10
     a, b = chunk(f"# N\n\n{prefix}one"), chunk(f"# N\n\n{prefix}two")
     assert a[0].id != b[0].id
+
+
+# ---- source manifest ----
+
+def serve(pages):
+    return httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, content=pages[str(request.url)])))
+
+
+async def test_ingest_records_hash_time_and_chunk_count(tmp_path):
+    body = b"# Notes\n\nSome body text.\n"
+    manifest = SourceManifest(tmp_path / "data" / "sources.json")
+
+    n = await ingest([SRC], InMemoryKeywordStore(), manifest, serve({SRC.url: body}))
+
+    entry = json.loads((tmp_path / "data" / "sources.json").read_text())[SRC.url]
+    assert n == entry["chunks"] == 1
+    assert entry["sha256"] == hashlib.sha256(body).hexdigest()
+    assert entry["version"] == "26.0" and entry["fetched_at"].endswith("+00:00")
+
+
+async def test_a_changed_document_gets_a_new_hash(tmp_path):
+    path = tmp_path / "sources.json"
+    for body in (b"# Notes\n\none\n", b"# Notes\n\ntwo\n"):
+        await ingest([SRC], InMemoryKeywordStore(), SourceManifest(path), serve({SRC.url: body}))
+        last = json.loads(path.read_text())[SRC.url]["sha256"]
+    assert last == hashlib.sha256(b"# Notes\n\ntwo\n").hexdigest()
+    assert len(json.loads(path.read_text())) == 1
