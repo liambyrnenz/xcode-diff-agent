@@ -4,55 +4,71 @@ How to build an evaluation set for the agent: answer quality and tool choice fir
 
 ## Approach
 
-- **Rubric-based grading.** Answers are free-form and should be shaped by the question, not copied from the notes. Each case has a list of independent yes/no points, judged by meaning. Wording is never matched.
+- **Context-based cases.** Each case gives the agent some context about the user's situation along with a question, for example "I'm upgrading to Xcode 26 and want to learn about the coding intelligence features." The answer should cover what that context needs and nothing more. The system and the evals never decide what is "important". The context decides what is relevant, and the sources decide what is true. (This replaces the earlier "main features" rule; see [Shelved](#shelved).)
+- **Rubric-based grading.** Answers are free-form and shaped by the context and question, not copied from the notes. Each case has a list of independent yes/no points, judged by meaning. Wording is never matched.
 - **Code checks wherever a check is mechanical.** Tool use, source scope and citations are checked in code. A model only judges what code can't.
 - **Grade outcomes, not exact call sequences,** so a different but valid route to the answer still passes.
 - **Answer quality and tool choice come first.** Retrieval is not scored in these cases (see [Retrieval](#retrieval)).
 
-## Starting point
-
-The starter case, moved here unchanged from the end of the roadmap:
-
-> Input: Upgrading from Xcode 16.4 to 26.0, what are the main new features?
-> Output: Must mention coding intelligence features, Playground macro, Icon Composer, UI updates, Instruments updates
-> Expected sources: Xcode release notes
-
 ## Decisions so far
 
-- **"Main" rule (first version).** For now, use the top of the release notes (its Overview) and prioritise what is specific to Xcode itself. A feature is **required** if it is something a developer actively needs to know about or act on in Xcode. Other Overview highlights are **allowed**. Corroborating "main" with developer news is a later step, so each case records its rule as a rationale to make it easy to revise.
-- **This case (26.0).** Every highlight in the Overview is classified:
-  - **Required:** coding intelligence features, the `#Playground` macro, the redesigned tab experience (the "UI updates") and String Catalogs, which relate to a core part of development.
-  - **Allowed:** Icon Composer and Instruments (separate apps), Compilation Caching and Swift concurrency debugging (less active things for a developer to act on), and Voice Control code dictation (an optional developer feature). No penalty for mentioning these.
-- **Sources.** Only documents for 26.0 should be consulted. The 16.4 notes are only expected when the question is a comparison.
-- **Tools.** For this case the expected tool is `search_docs`, limited to 26.0 release notes. `diff_availability` isn't needed: it compares structured facts such as SDKs and minimum macOS between versions, not features.
+- **Context is free-form for now.** It is plain text in the request. A structured context field is deferred until the cases show which parts of the context matter.
+- **Case format keeps `context` and `question` as separate fields.** Until the tool has a context field, the runner joins them into the question text, so the dataset won't change when the tool does.
+- **Underspecified questions get an overview.** With no context, such as "what are the main new features?", the answer gives Apple's own Overview highlights from the release notes, attributed to Apple, without ranking importance itself. A clarifying question isn't used, because it can't be graded without a follow-up turn.
 - **Pass.** A case passes when **all required points** are present **and no unsupported claims** are made. An unsupported claim is anything the sources don't back, such as an invented feature or the wrong version.
-- **Tool choice** is checked from `tool_trace`, which already records each tool and its arguments.
+- **Tie-break.** If it's debatable whether a point is required, make it allowed. A wrongly required point fails good answers, while a wrongly allowed point costs nothing.
+- **Required points come from the sources, for the focus in the context.** They are the facts about that focus, not a judgment about importance. Each case records where its points were taken from.
+- **Sources and tools are set per case.** A case says which versions and sources may be consulted and which tool is expected. For example, a question about 26.0 features expects `search_docs` limited to 26.0 release notes; the 16.4 notes are only expected when the question is a comparison. `diff_availability` compares structured facts such as SDKs and minimum macOS, not features.
 - **Adopted practice:** repeat runs and report a pass rate, calibrate the model judge against hand labels, record run metadata, and pin the documents (see below).
 
-### Source evidence for the 26.0 case
+## Case types
 
-From the Overview of the Xcode 26 release notes. Each required point should be checked against this text when the rubric is written.
+The first set, each with required points drawn from the pinned documents:
 
-- Coding intelligence: "Enhance your development workflow with coding intelligence features that help you write code, generate tests and documentation, fix errors, refactor existing implementations, and navigate codebases." followed by three bullets (coding assistant, Coding Tools, predictive code completion).
-- `#Playground`: "The #Playground macro enables interactive debugging and code exploration in the preview panel."
-- Tabs: "A redesigned tab experience simplifies navigation with features like in-tab navigation and pinning to keep files in focus."
-- String Catalogs: "String Catalogs simplify localization with type-safe Swift symbols for direct string access, autocomplete support, and AI-generated contextual comments using on-device intelligence."
-- Voice Control (allowed): "Voice Control now supports code dictation in Swift with syntax-aware recognition and automatic formatting."
+| Type | Example | What it tests |
+|---|---|---|
+| **Focused** | "I'm upgrading to Xcode 26 and want to learn about coding intelligence features." | Covers the focus area from the sources, without padding with unrelated features |
+| **Underspecified** | "What are the main new features in Xcode 26?" | Gives Apple's Overview highlights, attributed to Apple, without ranking importance itself |
+| **False premise** | The context assumes something the sources contradict | Corrects it from the sources, without going along with it |
+| **Out of scope** | A question the pinned sources don't cover, such as another Xcode version | Says plainly that nothing was found, without answering from memory |
+| **Exact facts** | Minimum macOS or Swift version for 16.4 vs 26.0 | Matches the values in the facts file; checkable by code |
+| **Ambiguous version** | "Xcode 16" without a point release | States its assumption, as the system prompt requires |
+
+### First case: focused on coding intelligence
+- **Context:** upgrading to Xcode 26 and wanting to learn about the coding intelligence features.
+- **Source material:** the Overview describes a coding assistant, Coding Tools, predictive code completion, ChatGPT and Claude account support, API keys for other providers and local models. The release notes also have separate component sections for Coding Intelligence, Code Assistant and Predictive Code Completion. The rubric step must read all of these and choose the required points, applying the tie-break above.
+
+From the Overview of the Xcode 26 release notes:
+- "Enhance your development workflow with coding intelligence features that help you write code, generate tests and documentation, fix errors, refactor existing implementations, and navigate codebases. Xcode has integrated support for ChatGPT and Claude user accounts. You can also use your API key for any model provider that supports the Chat Completions API, or download and run a local model on Macs with Apple silicon."
+- "Interact with code using natural language in the coding assistant, with automatic context gathering, conversation history, and file attachment support."
+- "Coding Tools provide contextual actions to quickly generate documentation, explain highlighted code, generate previews and playgrounds, and make inline changes."
+- "Predictive code completion is faster and uses more context from your code, all running locally."
 
 The Overview is stored as two chunks under the same heading path: the coding intelligence section in one, and the "Also in Xcode 26:" list in the other.
 
 ## Checks
 
 ### Code checks (no model needed)
-- **Process:** `search_docs` was called, rather than answering from memory.
-- **Scope:** every `search_docs` call used version 26.0 and release-note sources, so the 16.4 notes were not consulted.
-- **Citations:** the answer text includes the 26.0 release notes URL. `citations` lists everything tools returned, not only what the answer used, so check the text as well.
+- **Process:** `search_docs` was called, rather than answering from memory (for cases that expect it).
+- **Scope:** every document search stayed within the case's allowed versions and sources.
+- **Citations:** the answer text includes the URL of the document it relied on. `citations` lists everything tools returned, not only what the answer used, so check the text as well.
 - **Facts:** exact values such as minimum macOS and Swift version can be checked by code.
 
 ### Judged by a model (billed)
+The judge sees the context and the question as well as the answer.
 - **Required points:** each one is present.
-- **Fit to the question:** the answer responds to "main features of upgrading" rather than listing everything.
+- **Fit to the context:** the answer covers the stated focus, with no padding from unrelated features.
 - **Unsupported claims:** nothing is stated that the sources don't back, judged against the tool output from the same run. Any unsupported claim fails the case.
+- **Underspecified cases:** the answer is based on Apple's Overview, attributes it to Apple, and doesn't rank features by importance on its own.
+
+## Possible changes to the tool
+
+None are made yet. First run the first case on the tool as it is, with the context in the question text, to see what goes wrong. This is billed. The likely changes, in order:
+1. **System prompt:** scope the answer to the user's stated situation; don't rank by importance; for underspecified requests, give Apple's Overview highlights attributed to Apple.
+2. **Finding all the material on a focus area.** Coverage of one topic, like coding intelligence, is spread across the Overview and several component sections, so retrieval completeness matters more with focused cases.
+3. **A structured `context` field** on the request, placed in the first user message and not in the system prompt, which should stay fixed within a conversation.
+4. **Using the context for tool arguments,** such as defaulting the version filter to the target version.
+5. **Clarifying questions** through the existing `history` support, if wanted later.
 
 ## Pinning the documents
 
@@ -60,12 +76,12 @@ The evals depend on Apple's pages, which can be revised, so a change in score co
 
 ## Retrieval
 
-Retrieval isn't scored in the answer-quality cases. A missed retrieval shows up as a missed rubric point, and chunk IDs change whenever chunking does. When the retriever changes in Phase 2 (pgvector, hybrid search), add a separate retrieval eval labelled by **passage**, such as "a returned chunk containing this phrase", not by chunk ID or heading alone.
+Retrieval isn't scored in the answer-quality cases. A missed retrieval shows up as a missed rubric point, and chunk IDs change whenever chunking does. When the retriever changes in Phase 2 (pgvector, hybrid search), add a separate retrieval eval labelled by **passage**, such as "a returned chunk containing this phrase", not by chunk ID or heading alone. Completeness on a focus area is a likely weak spot to measure.
 
 ## What can be set up before any billed operation
 
 **No billing:**
-- The case file format, and the 26.0 case once the open items below are answered.
+- The case file format, and the first case's rubric.
 - Checks that every required point's evidence exists in the pinned documents.
 - Source hashes and run metadata.
 - The code checks above, unit-tested against hand-written good and bad example transcripts with a fake model, as the agent loop tests already do.
@@ -78,14 +94,29 @@ Retrieval isn't scored in the answer-quality cases. A missed retrieval shows up 
 - Calibrating the judge against hand-labelled real answers.
 
 ## Open items
-1. **Extra `diff_availability` calls.** The tool isn't expected for this case. Is calling it anyway a failure by itself, or only a failure if the answer ends up outside the 26.0 sources? I'd suggest the second, since the facts it returns are harmless to the answer.
-2. **Pinning method.** *(Come back to this.)* Is a hash enough to detect changes, or should a copy of the two documents be kept? A hash can't restore an old version. Copying Apple's pages into the repository raises size and licensing questions.
-3. **Number of repeat runs.** *(Come back to this.)* Decide once the cost of a run is known.
+1. **Extra `diff_availability` calls.** If a case doesn't expect the tool, is calling it anyway a failure by itself, or only a failure if the answer ends up outside the allowed sources? I'd suggest the second, since the facts it returns are harmless to the answer.
+2. **Required points for an overview.** For an underspecified question, how much of Apple's Overview must the answer include? All highlights, or a fixed share? Decide when writing that case's rubric, using the tie-break.
+3. **Pinning method.** *(Come back to this.)* Is a hash enough to detect changes, or should a copy of the two documents be kept? A hash can't restore an old version. Copying Apple's pages into the repository raises size and licensing questions.
+4. **Number of repeat runs.** *(Come back to this.)* Decide once the cost of a run is known.
 
 ## Order of work
 1. Review this plan.
-2. Write the case file, with the 26.0 case first.
+2. Write the case file and the first case's rubric: required points chosen from the source material, with the evidence quoted.
 3. Add the code checks and pinning, with tests.
 4. Draft the judge prompt.
-5. Run the agent and judge, after setting up a key.
-6. Add more case types: exact facts, deprecations, ambiguous versions, and out-of-scope questions.
+5. Run the first case on the tool as it is, after setting up a key, and decide tool changes from the result.
+6. Add the other case types.
+
+## Shelved
+
+Kept for reference. These come from the earlier "main features" approach and may be revisited if importance ranking is wanted later.
+
+**Original starter case:**
+
+> Input: Upgrading from Xcode 16.4 to 26.0, what are the main new features?
+> Output: Must mention coding intelligence features, Playground macro, Icon Composer, UI updates, Instruments updates
+> Expected sources: Xcode release notes
+
+**Why it was set aside:** "main" has no objective definition, so the required points depended on a judgment about importance. Context-based cases remove that judgment from the system and the evals.
+
+**Earlier classification of the 26.0 Overview highlights** (using a rule about what a developer needs to know about or act on every day): coding intelligence, `#Playground`, tab experience and String Catalogs were treated as required, though the stricter "everyday use" wording would have moved String Catalogs, and possibly `#Playground`, to allowed. Icon Composer, Instruments, Compilation Caching, Swift concurrency debugging and Voice Control were allowed. The underspecified-question case may reuse this list of Overview highlights as its source material, without the required and allowed split.
