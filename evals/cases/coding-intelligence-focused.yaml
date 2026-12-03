@@ -1,0 +1,138 @@
+# One eval case. See plans/evals.md for the approach.
+#
+# context / question   Given to the agent. The runner joins them for now ("Context: ...", "Question: ...").
+# documents            The pinned sources. `sha256` is filled in once ingestion records content hashes.
+# required             Points a passing answer must convey, judged by meaning, never by wording.
+#                      Each has quoted evidence from the sources. Debatable points go in `allowed`.
+# allowed              Accurate details that may appear. No penalty for including or omitting them.
+# unsupported          Claims the sources don't back. Any unsupported claim fails the case.
+# code_checks          Mechanical checks, run on the tool trace and the answer text.
+# reported             Judged and recorded, but not part of pass or fail.
+
+id: coding-intelligence-focused
+type: focused
+created: 2026-12-03
+
+context: I'm upgrading to Xcode 26 and want to learn more about the coding intelligence features.
+question: What are they, and what can they do?
+
+documents:
+  - url: https://developer.apple.com/documentation/xcode-release-notes/xcode-26-release-notes.md
+    version: "26.0"
+    sha256: null
+
+required:
+  - id: coding-assistant
+    point: >-
+      Describes a coding assistant that lets developers work with their code using natural language.
+    evidence:
+      - heading: Xcode 26 Release Notes > Overview
+        quote: >-
+          Interact with code using natural language in the coding assistant, with automatic context
+          gathering, conversation history, and file attachment support.
+
+  - id: coding-tools
+    point: >-
+      Describes Coding Tools as contextual actions on code. Naming one or two of the actions
+      (documentation, explaining code, inline changes) is enough; listing all is not required.
+    evidence:
+      - heading: Xcode 26 Release Notes > Overview
+        quote: >-
+          Coding Tools provide contextual actions to quickly generate documentation, explain
+          highlighted code, generate previews and playgrounds, and make inline changes.
+
+  - id: predictive-completion
+    point: >-
+      Identifies predictive code completion as one of the features and says it has been improved
+      (faster and/or using more context from the code).
+    evidence:
+      - heading: Xcode 26 Release Notes > Overview
+        quote: >-
+          Predictive code completion is faster and uses more context from your code, all running
+          locally.
+
+allowed:
+  - id: purpose
+    point: >-
+      The general purpose of the features: writing code, generating tests and documentation, fixing
+      errors, refactoring, and navigating codebases.
+    evidence:
+      - heading: Xcode 26 Release Notes > Overview
+        quote: >-
+          Enhance your development workflow with coding intelligence features that help you write
+          code, generate tests and documentation, fix errors, refactor existing implementations,
+          and navigate codebases.
+
+  # Debatable, so allowed by the tie-break. Promote to required if answers that skip the model and
+  # account options turn out not to help someone learning about these features.
+  - id: model-options
+    point: >-
+      Integrated ChatGPT and Claude accounts; other providers through an API key (any provider that
+      supports the Chat Completions API); local models on Macs with Apple silicon.
+    evidence:
+      - heading: Xcode 26 Release Notes > Overview
+        quote: >-
+          Xcode has integrated support for ChatGPT and Claude user accounts. You can also use your
+          API key for any model provider that supports the Chat Completions API, or download and run
+          a local model on Macs with Apple silicon.
+
+  - id: named-models
+    point: >-
+      Claude Sonnet 4 through a Claude account; GPT-4.1 and GPT-5 through ChatGPT, with GPT-5 as the
+      default for new conversations.
+    evidence:
+      - heading: Xcode 26 Release Notes > Overview > Coding Intelligence > New Features
+        quote: >-
+          Claude in Xcode is now available in the Intelligence settings panel, allowing users to
+          seamlessly add their existing paid Claude account to Xcode and start using Claude Sonnet 4.
+      - heading: Xcode 26 Release Notes > Overview > Coding Intelligence > New Features
+        quote: >-
+          When using ChatGPT in Xcode, users can now start a new conversation with either GPT-4.1 or
+          GPT-5, with GPT-5 set as the default.
+
+  - id: known-issues
+    point: Known issues, such as moved breakpoints and inconsistent results on very long files.
+    evidence:
+      - heading: Xcode 26 Release Notes > Overview > Coding Intelligence > Known Issues
+        quote: >-
+          When applying changes using coding intelligence, breakpoints in affected files may move.
+      - heading: Xcode 26 Release Notes > Overview > Coding Intelligence > Known Issues
+        quote: >-
+          Coding intelligence provides inconsistent results when modifying files that contain
+          thousands of lines.
+
+unsupported:
+  # Hints for the judge. The judge also checks every claim against the tool results from the run.
+  - id: always-local
+    point: >-
+      Saying the coding assistant or all coding intelligence runs locally or offline. The notes say
+      this only about predictive code completion.
+  - id: other-models
+    point: >-
+      Naming models or providers the notes don't mention, or other model versions (for example
+      Claude Sonnet 4.5), as supported.
+  - id: apple-intelligence
+    point: >-
+      Stating plainly that Apple Intelligence is always required, or that it is not. The notes only
+      mention it in resolved issues, worded ambiguously: "Fixed: Coding intelligence features in
+      Xcode require Apple Intelligence" and "Xcode features like Predictive Code Completion and
+      Coding Assistant may require Apple Intelligence to be enabled". Hedged wording ("may
+      require") is fine.
+  - id: other-versions
+    point: Attributing these features to Xcode versions the sources don't cover, such as Xcode 16.4.
+
+code_checks:
+  tools:
+    expected: [search_docs]
+    # Every search_docs call must stay inside these.
+    allowed_versions: ["26.0"]
+    allowed_source_types: [xcode_release_notes]
+  answer:
+    # Must appear in the answer text, since `citations` lists everything tools returned.
+    cites_url: https://developer.apple.com/documentation/xcode-release-notes/xcode-26-release-notes.md
+
+reported:
+  - id: fit
+    point: >-
+      The answer stays on the coding intelligence features and doesn't pad with unrelated Xcode 26
+      features (for example #Playground, tabs, Icon Composer).

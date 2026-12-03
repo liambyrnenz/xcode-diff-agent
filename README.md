@@ -66,6 +66,8 @@ xcode-diff-agent/
 ├── .python-version             # Python version uv uses for local development
 ├── .env.example                # copy to .env
 ├── README.md
+├── evals/
+│   └── cases/                  # eval cases (one YAML file per case)
 ├── plans/
 │   ├── roadmap.md              # phased plan and TODOs
 │   └── evals.md                # plan for the evaluation set

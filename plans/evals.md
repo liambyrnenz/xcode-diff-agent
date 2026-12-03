@@ -35,6 +35,9 @@ The first set, each with required points drawn from the pinned documents:
 | **Ambiguous version** | "Xcode 16" without a point release | States its assumption, as the system prompt requires |
 
 ### First case: focused on coding intelligence
+
+Written as [`evals/cases/coding-intelligence-focused.yaml`](../evals/cases/coding-intelligence-focused.yaml). Its required points are below, each with quoted evidence that was checked against the stored documents. The rest of this section is the reasoning.
+
 - **Context:** upgrading to Xcode 26 and wanting to learn about the coding intelligence features.
 - **Source material:** the Overview describes a coding assistant, Coding Tools, predictive code completion, ChatGPT and Claude account support, API keys for other providers and local models. The release notes also have separate component sections for Coding Intelligence, Code Assistant and Predictive Code Completion. The rubric step must read all of these and choose the required points, applying the tie-break above.
 
@@ -45,6 +48,10 @@ From the Overview of the Xcode 26 release notes:
 - "Predictive code completion is faster and uses more context from your code, all running locally."
 
 The Overview is stored as two chunks under the same heading path: the coding intelligence section in one, and the "Also in Xcode 26:" list in the other.
+
+## Case file
+
+One YAML file per case in `evals/cases/`, with the fields described in the comment at the top of the first case: context, question, pinned documents, required points with quoted evidence, allowed points, unsupported-claim hints for the judge, code checks, and reported criteria. YAML keeps long quoted passages readable for review. The loader will need `pyyaml` declared as a dependency. It is only installed today as a dependency of `uvicorn[standard]`.
 
 ## Checks
 
@@ -57,7 +64,7 @@ The Overview is stored as two chunks under the same heading path: the coding int
 ### Judged by a model (billed)
 The judge sees the context and the question as well as the answer.
 - **Required points:** each one is present.
-- **Fit to the context:** the answer covers the stated focus, with no padding from unrelated features.
+- **Fit to the context** (reported, not part of pass or fail): the answer covers the stated focus, with no padding from unrelated features.
 - **Unsupported claims:** nothing is stated that the sources don't back, judged against the tool output from the same run. Any unsupported claim fails the case.
 - **Underspecified cases:** the answer is based on Apple's Overview, attributes it to Apple, and doesn't rank features by importance on its own.
 
@@ -93,6 +100,11 @@ Retrieval isn't scored in the answer-quality cases. A missed retrieval shows up 
 - Running the model judge.
 - Calibrating the judge against hand-labelled real answers.
 
+## First case: points to review
+1. **Required points.** Three, chosen as clear-cut by the tie-break: the coding assistant, Coding Tools, and improved predictive code completion. Model and account options are allowed, not required. Promote them if an answer without them isn't useful to someone learning about these features.
+2. **Apple Intelligence.** The notes mention it only in "Resolved Issues", worded ambiguously. The case treats a plain claim that it is always required, or never required, as unsupported, and accepts hedged wording.
+3. **Fit** is reported and doesn't affect pass or fail, matching the pass rule above.
+
 ## Open items
 1. **Extra `diff_availability` calls.** If a case doesn't expect the tool, is calling it anyway a failure by itself, or only a failure if the answer ends up outside the allowed sources? I'd suggest the second, since the facts it returns are harmless to the answer.
 2. **Required points for an overview.** For an underspecified question, how much of Apple's Overview must the answer include? All highlights, or a fixed share? Decide when writing that case's rubric, using the tie-break.
@@ -101,7 +113,7 @@ Retrieval isn't scored in the answer-quality cases. A missed retrieval shows up 
 
 ## Order of work
 1. Review this plan.
-2. Write the case file and the first case's rubric: required points chosen from the source material, with the evidence quoted.
+2. ~~Write the case file and the first case's rubric.~~ Done for the first case; awaiting your review.
 3. Add the code checks and pinning, with tests.
 4. Draft the judge prompt.
 5. Run the first case on the tool as it is, after setting up a key, and decide tool changes from the result.
