@@ -67,7 +67,8 @@ xcode-diff-agent/
 ├── .env.example                # copy to .env
 ├── README.md
 ├── plans/
-│   └── roadmap.md              # phased plan and TODOs
+│   ├── roadmap.md              # phased plan and TODOs
+│   └── evals.md                # plan for the evaluation set
 ├── app/
 │   ├── main.py                 # FastAPI app; wires store, facts, LLM and agent in lifespan
 │   ├── config.py               # pydantic-settings; all env config lives here

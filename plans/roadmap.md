@@ -29,7 +29,7 @@ Done in code and covered by `tests/test_anthropic_client.py`, which runs the rea
 
 ## Phase 2: RAG and querying
 
-- [ ] **Build an evaluation set first.** Version-diff questions with expected answers and expected sources, so search can be scored separately from the model. Record how keyword search does before changing it.
+- [ ] **Build an evaluation set first.** Version-diff questions with expected answers, so changes to search and the model can be compared. Record how keyword search does before changing it; separate retrieval scoring comes when the retriever changes. See [`evals.md`](evals.md) for the approach and decisions so far.
 - [ ] **RAG configuration.** RAG suits searching the documents, but not necessarily comparing across them. Decide which queries go to search and which go to structured queries: structured data for comparisons, RAG for explanations. Consider limiting the project to queries suited to RAG first, then move on to databases that support comparison queries.
   - In testing, searching "behavior change" in 26.0 returned only "New Features" and "Resolved Issues" chunks.
   - The `diff_availability` result for 16.4 → 26.0 is about 15,000 characters.
